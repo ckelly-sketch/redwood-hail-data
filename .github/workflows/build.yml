@@ -2,7 +2,7 @@ name: Build hail swaths
 # Nightly after the storm day ends, plus hourly until the backfill to 10/2020 is done.
 on:
   schedule:
-    - cron: '25 13 * * *'
+    - cron: '20 12 * * *'   # 6:20 AM Central (winter), so the 7 AM Texas card has last night's radar
     - cron: '45 * * * *'
   workflow_dispatch:
 permissions:
