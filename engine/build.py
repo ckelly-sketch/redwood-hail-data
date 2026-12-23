@@ -12,7 +12,7 @@ import numpy as np, pygrib
 
 BUCKET = 'https://noaa-mrms-pds.s3.amazonaws.com'
 PROD = 'CONUS/MESH_Max_1440min_00.50'
-BBOX = (-98.9, 31.9, -95.2, 37.0)   # W S E N: OKC, Tulsa, Ardmore, DFW markets
+BBOX = (-98.9, 31.4, -95.2, 37.0)   # W S E N: OKC, Tulsa, Ardmore, DFW markets and 90 miles around DFW
 MIN_MM = 12.7                        # half inch
 FIRST = dt.date(2020, 10, 15)
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'out'
@@ -59,6 +59,10 @@ def main():
     os.makedirs(f'{OUT}/blocks', exist_ok=True); os.makedirs(f'{OUT}/days', exist_ok=True)
     sp = f'{OUT}/state.json'
     st = json.load(open(sp)) if os.path.exists(sp) else {'done': []}
+    if st.get('bbox') != list(BBOX):   # coverage changed: rebuild everything
+        import shutil
+        for d in ('blocks', 'days'): shutil.rmtree(f'{OUT}/{d}', ignore_errors=True); os.makedirs(f'{OUT}/{d}')
+        st = {'done': []}
     done = set(st['done'])
     last = (dt.datetime.utcnow() - dt.timedelta(hours=13)).date() - dt.timedelta(days=1)
     todo = [FIRST + dt.timedelta(days=i) for i in range((last - FIRST).days + 1)]
@@ -92,7 +96,7 @@ def main():
     cut = int(f'{(last - dt.timedelta(days=14)):%Y%m%d}')
     for f in os.listdir(f'{OUT}/days'):
         if int(f[:8]) < cut: os.remove(f'{OUT}/days/{f}')
-    json.dump({'done': sorted(done), 'updated': dt.datetime.utcnow().isoformat() + 'Z', 'first': FIRST.isoformat()},
+    json.dump({'done': sorted(done), 'updated': dt.datetime.utcnow().isoformat() + 'Z', 'first': FIRST.isoformat(), 'bbox': list(BBOX)},
               open(sp, 'w'), separators=(',', ':'))
     print('processed', n, 'days;', len(todo) - n, 'skipped')
 
