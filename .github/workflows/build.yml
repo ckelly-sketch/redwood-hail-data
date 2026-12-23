@@ -1,0 +1,40 @@
+name: Build hail swaths
+# Nightly after the storm day ends, plus hourly until the backfill to 10/2020 is done.
+on:
+  schedule:
+    - cron: '25 13 * * *'
+    - cron: '45 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the current data
+        run: |
+          git fetch origin data:data 2>/dev/null && git worktree add out data || (mkdir out && cd out && git init -q -b data)
+      - name: Skip hourly runs once caught up
+        id: gate
+        run: |
+          if [ "${{ github.event.schedule }}" = "45 * * * *" ] && [ -f out/state.json ] && python3 -c "import json,datetime as d;s=json.load(open('out/state.json'));n=(d.date.today()-d.date(2020,10,15)).days-2;exit(0 if len(s['done'])>=n else 1)"; then echo skip=1 >> $GITHUB_OUTPUT; fi
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.skip != '1'
+        with: { python-version: '3.11' }
+      - if: steps.gate.outputs.skip != '1'
+        run: pip install -q pygrib numpy
+      - name: Build
+        if: steps.gate.outputs.skip != '1'
+        run: python engine/build.py out
+      - name: Save (one commit, history replaced so the repo stays small)
+        if: steps.gate.outputs.skip != '1'
+        working-directory: out
+        run: |
+          git config user.name "hail-bot"; git config user.email "hail-bot@users.noreply.github.com"
+          git checkout -q --orphan fresh && git add -A && git commit -qm "Hail data $(date -u +%F)" 
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fresh:data
